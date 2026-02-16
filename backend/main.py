@@ -1,22 +1,5 @@
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
-from database import engine, Base
-from routes import reviews
+"""Compatibility entrypoint so `uvicorn main:app` (e.g. an existing Render start command) keeps working.
 
-Base.metadata.create_all(bind=engine)
-
-app = FastAPI(title="AI-Feedback-System")
-
-#CORS
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
-app.include_router(reviews.router)
-
-@app.get("/health")
-def health():
-    return {"status": "ok"}
+The application lives in the `app` package; prefer `uvicorn app.main:app`.
+"""
+from app.main import app  # noqa: F401
