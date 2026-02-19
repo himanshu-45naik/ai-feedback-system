@@ -1,5 +1,4 @@
-const API_BASE = "https://ai-feedback-system-ksy7.onrender.com";
-//const API_BASE = "http://localhost:8000"; //local
+// API_BASE comes from ../shared/config.js
 
 async function submitReview() {
   const rating = document.getElementById("rating").value;
