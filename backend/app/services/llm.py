@@ -2,15 +2,15 @@ import json
 import re
 from functools import lru_cache
 
-from google import genai
+from groq import Groq
 
-from ..config import GEMINI_API_KEY, GEMINI_MODEL
+from ..config import GROQ_API_KEY, GROQ_MODEL
 
 
 @lru_cache(maxsize=1)
-def get_client() -> genai.Client:
-    """Create the Gemini client on first use, so the API can start without a key."""
-    return genai.Client(api_key=GEMINI_API_KEY)
+def get_client() -> Groq:
+    """Create the Groq client on first use, so the API can start without a key."""
+    return Groq(api_key=GROQ_API_KEY)
 
 def extract_json(text: str):
     """Extract JSON from LLM response, handling markdown and extra text"""
@@ -103,17 +103,16 @@ def analyze_review(rating: int, review: str):
 
     Return ONLY the JSON object. No markdown, no explanations, no extra text."""
     try:
-        response = get_client().models.generate_content(
-            model=GEMINI_MODEL,
-            contents=prompt,
-            config={
-                "temperature": 0.1,
-                "max_output_tokens": 1000,
-                
-            }
+        response = get_client().chat.completions.create(
+            model=GROQ_MODEL,
+            messages=[{"role": "user", "content": prompt}],
+            temperature=0.1,
+            max_completion_tokens=2000,
+            reasoning_effort="low",
+            response_format={"type": "json_object"},
         )
 
-        raw_text = response.candidates[0].content.parts[0].text.strip()
+        raw_text = (response.choices[0].message.content or "").strip()
         result = extract_json(raw_text)
         
         # Validate required fields
