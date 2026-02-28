@@ -31,7 +31,7 @@ The application consists of **two dashboards** backed by a shared FastAPI backen
   - AI-recommended actions
 - Data persists across refreshes
 
-All AI logic is handled **server-side** using an LLM (Gemini).
+All AI logic is handled **server-side** using an LLM served by **Groq** (`openai/gpt-oss-20b` by default).
 
 ---
 
@@ -42,7 +42,7 @@ All AI logic is handled **server-side** using an LLM (Gemini).
 - **PostgreSQL** (Render)
 - **SQLAlchemy**
 - **Pydantic**
-- **Gemini API** (LLM)
+- **Groq API** (LLM)
 
 ### Frontend
 - HTML
@@ -52,7 +52,7 @@ All AI logic is handled **server-side** using an LLM (Gemini).
 
 ### Deployment
 - Backend: Render
-- Frontend: Vercel 
+- Frontend: Netlify (`netlify.toml` publishes `frontend/`)
 
 ---
 
@@ -60,78 +60,86 @@ All AI logic is handled **server-side** using an LLM (Gemini).
 
 ```
 ai-feedback-system/
-│
 ├── backend/
-│   ├── main.py 
-│   ├── routes
-│   │    ├── reviews.py          
-│   ├── models.py               
-|   ├── schemas.py
-│   ├── database.py            
-│   ├── llm_service.py          
+│   ├── app/
+│   │   ├── main.py            # FastAPI app: CORS, routers, /health, local dashboard serving
+│   │   ├── config.py          # settings from env / backend/.env
+│   │   ├── db.py              # engine, session, get_db dependency
+│   │   ├── models.py          # SQLAlchemy models
+│   │   ├── schemas.py         # Pydantic request/response schemas
+│   │   ├── api/
+│   │   │   └── reviews.py     # HTTP routes (thin)
+│   │   └── services/
+│   │       ├── reviews.py     # create/list reviews
+│   │       └── llm.py         # Groq prompt + JSON parsing/normalising
+│   ├── scripts/
+│   │   └── seed.py            # sample reviews through the real AI pipeline
+│   ├── main.py                # compat entrypoint (`uvicorn main:app`)
 │   ├── requirements.txt
-│   └── .env
-│
+│   ├── Procfile
+│   └── .env.example
 ├── frontend/
-│   ├── user/
-│   │   ├── index.html
-│   │   ├── style.css
-│   │   └── script.js
-│   │
-│   └── admin/
-│       ├── index.html
-│       ├── style.css
-│       └── script.js
-│
+│   ├── index.html             # links to both dashboards
+│   ├── shared/config.js       # API_BASE: same origin locally, Render when deployed
+│   ├── user/                  # user dashboard
+│   └── admin/                 # admin dashboard
+├── docs/
+│   └── prompt-iterations.md   # earlier prompts and why they were replaced
+├── netlify.toml
 └── README.md
 ```
 
-# ⚙️ Running the Project Locally
-## 🔹 Backend Setup (FastAPI)
+---
 
-### 1. Navigate to backend
+## ⚙️ Running the Project Locally
+
+Locally the backend also serves both dashboards, so one process runs the whole app.
+
+### 1. Install
 ```bash
 cd backend
-```
-### 2. Create and activate virtual environment
-```bash
-python3 -m venv venv
-source venv/bin/activate
-```
-### 3. Install Dependencies
-```bash
+python3 -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
 ```
-### 4. Create .env file
-### 5. Run the backend
+
+### 2. Configure
 ```bash
-uvicorn main:app --reload
+cp .env.example .env
+```
+Fill in `DATABASE_URL` (local PostgreSQL) and `GROQ_API_KEY`. Keep `SERVE_FRONTEND=true`.
+
+### 3. (Optional) Seed sample data
+```bash
+python -m scripts.seed --reset
+```
+`--reset` empties the `reviews` table first and refuses to run against a non-local database.
+
+### 4. Run
+```bash
+uvicorn app.main:app --reload
 ```
 
-## 🔹 Frontend Setup (User & Admin Dashboards)
-### 1. Run User Dashboard
-```
-cd frontend/user
-python3 -m http.server 5500
-```
-
-### 2. Run Admin Dashboard 
-```bash
-cd frontend/admin
-python3 -m http.server 5501
-```
+- User dashboard: http://localhost:8000/user/user_dashboard.html
+- Admin dashboard: http://localhost:8000/admin/admin_dashboard.html
+- API docs: http://localhost:8000/docs
 
 ### 🔄 End-to-End Flow (Local)
 
 - Open User Dashboard
-
 - Submit rating + review
-
 - AI-generated response appears
-
 - Open Admin Dashboard
-
 - Submitted review appears with AI summary & actions
-
 - Refresh pages → data persists
 
+---
+
+## 🔐 Environment Variables
+
+| Variable | Required | Purpose |
+|---|---|---|
+| `DATABASE_URL` | yes | PostgreSQL connection string |
+| `GROQ_API_KEY` | yes | Groq API key |
+| `GROQ_MODEL` | no | Groq model id, default `openai/gpt-oss-20b` |
+| `SERVE_FRONTEND` | no | `true` to serve dashboards from the API (local dev) |
